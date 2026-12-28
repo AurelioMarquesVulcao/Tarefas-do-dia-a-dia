@@ -1,6 +1,10 @@
 import json
 from pathlib import Path
 
+import pytest
+
+from backend.app.config import Settings
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -21,3 +25,9 @@ def test_frontend_assets_are_external_and_present():
     assert "assets/gatos-noite.png" in css
     assert (ROOT / "frontend/assets/gatos-dia.png").is_file()
     assert (ROOT / "frontend/assets/gatos-noite.png").is_file()
+
+
+def test_origin_accepts_direct_tailnet_http_but_not_lan_http():
+    assert Settings.validate_origins("http://100.117.153.120:8088") == "http://100.117.153.120:8088"
+    with pytest.raises(ValueError):
+        Settings.validate_origins("http://192.168.1.20:8088")

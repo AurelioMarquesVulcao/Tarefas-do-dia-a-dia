@@ -257,7 +257,7 @@ async def login(payload: LoginRequest, request: Request, response: Response):
         COOKIE,
         raw_token,
         httponly=True,
-        secure=True,
+        secure=request.url.scheme == "https",
         samesite="lax",
         max_age=request.app.state.settings.session_days * 86400,
         path="/",
@@ -274,7 +274,13 @@ async def logout(request: Request, response: Response, ctx: dict = Depends(csrf_
     await request.app.state.db.auth_sessions.update_one(
         {"tokenHash": digest(ctx["token"])}, {"$set": {"revokedAt": now, "expiresAt": now}}
     )
-    response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    response.delete_cookie(
+        COOKIE,
+        path="/",
+        secure=request.url.scheme == "https",
+        httponly=True,
+        samesite="lax",
+    )
     return {"ok": True}
 
 

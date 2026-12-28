@@ -1,6 +1,8 @@
+import ipaddress
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -25,12 +27,37 @@ class Settings(BaseSettings):
     @classmethod
     def validate_origins(cls, value: str) -> str:
         origins = [item.strip().rstrip("/") for item in value.split(",") if item.strip()]
-        if not origins or any(
-            not item.startswith(("https://", "http://127.0.0.1:", "http://localhost:"))
-            for item in origins
-        ):
+
+        def allowed(origin: str) -> bool:
+            try:
+                parsed = urlsplit(origin)
+                host = parsed.hostname
+                port = parsed.port
+            except ValueError:
+                return False
+            if (
+                not host
+                or parsed.username
+                or parsed.password
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+            ):
+                return False
+            if parsed.scheme == "https":
+                return True
+            if parsed.scheme != "http" or port is None:
+                return False
+            if host in {"127.0.0.1", "localhost"}:
+                return True
+            try:
+                return ipaddress.ip_address(host) in ipaddress.ip_network("100.64.0.0/10")
+            except ValueError:
+                return False
+
+        if not origins or any(not allowed(item) for item in origins):
             raise ValueError(
-                "APP_ORIGIN deve conter origens HTTPS, localhost ou 127.0.0.1 explícitas"
+                "APP_ORIGIN aceita HTTPS, localhost explícito ou IPv4 Tailscale com porta"
             )
         return ",".join(origins)
 

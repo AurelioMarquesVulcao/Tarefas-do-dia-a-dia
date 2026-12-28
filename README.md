@@ -25,4 +25,4 @@ Em produção, a configuração fica fora do repositório em `~/.config/rotina-d
 .venv/bin/uvicorn backend.app.main:app --host 127.0.0.1 --port 8088
 ```
 
-A implantação de produção usa `deploy/rotina-da-casa.service` e systemd de usuário. O OpenAPI não fica exposto em produção. A publicação privada em execução fica no Tailscale Serve; não há exposição pública pela internet.
+A implantação de produção usa `deploy/rotina-da-casa.service` e systemd de usuário. O OpenAPI não fica exposto em produção. O Tailscale Serve oferece a URL HTTPS e encaminhamento TCP direto na porta 8088, restritos à tailnet; não há exposição pública pela internet.
