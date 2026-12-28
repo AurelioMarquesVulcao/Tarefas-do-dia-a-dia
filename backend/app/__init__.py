@@ -1,1 +1,1 @@
-"""Aplicação e domínios da Rotina da Casa."""
+"""Rotina da Casa API."""

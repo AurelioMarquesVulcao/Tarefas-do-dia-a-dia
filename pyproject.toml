@@ -20,6 +20,10 @@ test = ["pytest>=8,<10", "pytest-asyncio>=0.25,<2", "httpx>=0.28,<1", "ruff>=0.9
 testpaths = ["backend/tests"]
 addopts = "-ra --strict-markers"
 markers = ["unit: sem I/O real", "integration: I/O externo isolado", "slow: duração acima de 5 segundos"]
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.setuptools.packages.find]
+include = ["backend*"]
 
 [tool.ruff]
 target-version = "py311"
@@ -27,3 +31,6 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/app/main.py" = ["B008"]

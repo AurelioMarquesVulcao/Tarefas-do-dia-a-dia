@@ -16,3 +16,5 @@ exports/
 imports/
 .DS_Store
 Rotina_da_Casa.md
+
+*.egg-info/
