@@ -19,6 +19,7 @@ from pymongo.errors import DuplicateKeyError
 
 from .config import Settings, get_settings
 from .db import create_client, database, ensure_indexes
+from .import_routes import create_import_router, ensure_import_indexes
 from .schemas import (
     ChangePasswordRequest,
     ChecklistRequest,
@@ -32,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COOKIE = "rotina_session"
 password_hash = PasswordHash.recommended()
 login_failures: dict[str, list[float]] = {}
+auto_login_requests: dict[str, list[float]] = {}
 
 
 def utcnow() -> datetime:
@@ -65,6 +67,7 @@ async def lifespan(app: FastAPI):
     try:
         await db.command("ping")
         await ensure_indexes(db)
+        await ensure_import_indexes(db)
         app.state.settings, app.state.client, app.state.db = settings, client, db
         yield
     finally:
@@ -214,6 +217,14 @@ async def ready(request: Request):
 
 @app.post("/api/v1/auth/login")
 async def login(payload: LoginRequest, request: Request, response: Response):
+    if request.app.state.settings.tailnet_auto_login:
+        raise HTTPException(
+            404,
+            detail={
+                "code": "password_login_disabled",
+                "message": "O acesso por senha está desativado",
+            },
+        )
     check_origin(request, request.app.state.settings)
     ip = request.client.host if request.client else "unknown"
     now_s = datetime.now(UTC).timestamp()
@@ -282,6 +293,68 @@ async def logout(request: Request, response: Response, ctx: dict = Depends(csrf_
         samesite="lax",
     )
     return {"ok": True}
+
+
+@app.post("/api/v1/auth/auto-login")
+async def tailnet_auto_login(request: Request, response: Response):
+    """Create an owner session when access is already inside the private tailnet."""
+    settings = request.app.state.settings
+    if not settings.tailnet_auto_login:
+        raise HTTPException(404, detail={"code": "not_found", "message": "Rota não encontrada"})
+    check_origin(request, settings)
+    ip = request.client.host if request.client else "unknown"
+    now_s = datetime.now(UTC).timestamp()
+    auto_login_requests[ip] = [
+        stamp for stamp in auto_login_requests.get(ip, []) if now_s - stamp < 300
+    ]
+    if len(auto_login_requests[ip]) >= 60:
+        raise HTTPException(
+            429,
+            detail={
+                "code": "auto_login_limited",
+                "message": "Muitas conexões; aguarde alguns minutos",
+            },
+        )
+    auto_login_requests[ip].append(now_s)
+    db = request.app.state.db
+    user = await db.users.find_one({"loginNormalized": "aurelio", "active": True})
+    if not user:
+        raise HTTPException(
+            503,
+            detail={"code": "owner_not_configured", "message": "Conta proprietária indisponível"},
+        )
+    member = await db.memberships.find_one({"userId": user["_id"], "active": True, "role": "owner"})
+    if not member:
+        raise HTTPException(
+            503,
+            detail={"code": "owner_not_configured", "message": "Casa proprietária indisponível"},
+        )
+    raw_token = secrets.token_urlsafe(48)
+    now = utcnow()
+    await db.auth_sessions.insert_one(
+        {
+            "_id": str(uuid.uuid4()),
+            "tokenHash": digest(raw_token),
+            "userId": user["_id"],
+            "householdId": member["householdId"],
+            "createdAt": now,
+            "expiresAt": now + timedelta(days=settings.session_days),
+            "authMethod": "tailnet_auto_login",
+        }
+    )
+    response.set_cookie(
+        COOKIE,
+        raw_token,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        max_age=settings.session_days * 86400,
+        path="/",
+    )
+    return {
+        "user": {"id": user["_id"], "name": user["displayName"]},
+        "csrfToken": csrf_for(raw_token, settings),
+    }
 
 
 @app.get("/api/v1/me")
@@ -450,6 +523,7 @@ async def timer(request: Request, ctx: dict = Depends(current_user)):
     for item in recent:
         item["segments"] = segments_by_execution.get(item["_id"], [])
     gap = None
+    gap_totals = None
     if state and state.get("gapId"):
         gap = await db.intervals.find_one(
             {
@@ -459,11 +533,23 @@ async def timer(request: Request, ctx: dict = Depends(current_user)):
                 "open": True,
             }
         )
+        if gap:
+            from .timer_routes import gap_summary
+
+            gap_totals = await gap_summary(
+                db,
+                ctx["householdId"],
+                ctx["user"]["_id"],
+                state.get("gapSessionId") or state["gapId"],
+                utcnow(),
+            )
+            gap["summary"] = gap_totals
     return {
         "state": state or {"revision": 0, "foregroundId": None, "gapId": None},
         "suspended": items,
         "history": recent,
         "gap": gap,
+        "gapSummary": gap_totals,
         "serverNow": utcnow().isoformat().replace("+00:00", "Z"),
     }
 
@@ -641,6 +727,7 @@ async def start_execution(
                 "$set": {
                     "foregroundId": execution_id,
                     "gapId": None,
+                    "gapSessionId": None,
                     "revision": revision,
                     "updatedAt": now,
                 }
@@ -675,7 +762,15 @@ async def timer_action(
     key: str,
 ):
     db, household_id, user_id = request.app.state.db, ctx["householdId"], ctx["user"]["_id"]
-    body = {"action": action, "executionId": execution_id, **payload.model_dump()}
+    body = {
+        "action": action,
+        "executionId": execution_id,
+        "expectedRevision": payload.expectedRevision,
+    }
+    if payload.suspendForeground:
+        body["suspendForeground"] = True
+    if payload.reason:
+        body["reason"] = payload.reason
 
     async def operation(session, now):
         state_query = {"householdId": household_id, "userId": user_id}
@@ -700,6 +795,19 @@ async def timer_action(
                 "status": "running",
                 "serverNow": now.isoformat().replace("+00:00", "Z"),
             }
+        if action == "resume" and execution["status"] == "suspended":
+            from .timer_routes import resume_suspended_in_transaction
+
+            return await resume_suspended_in_transaction(
+                db,
+                household_id=household_id,
+                user_id=user_id,
+                state=state,
+                execution=execution,
+                payload=payload,
+                session=session,
+                now=now,
+            )
         if state.get("foregroundId") != execution_id or execution["status"] not in (
             "running",
             "paused",
@@ -793,28 +901,41 @@ async def timer_action(
                 },
                 session=session,
             )
-            gap_id = str(uuid.uuid4())
-            await db.intervals.insert_one(
+            suspended_count = await db.executions.count_documents(
                 {
-                    "_id": gap_id,
                     "householdId": household_id,
                     "userId": user_id,
-                    "executionId": None,
-                    "kind": "gap",
-                    "startAt": now,
-                    "endAt": None,
-                    "durationMs": None,
-                    "open": True,
-                    "schemaVersion": 1,
+                    "status": "suspended",
                 },
                 session=session,
             )
+            gap_id = None
+            if not suspended_count:
+                gap_id = str(uuid.uuid4())
+                gap_session_id = gap_id
+                await db.intervals.insert_one(
+                    {
+                        "_id": gap_id,
+                        "householdId": household_id,
+                        "userId": user_id,
+                        "executionId": None,
+                        "kind": "gap",
+                        "startAt": now,
+                        "endAt": None,
+                        "durationMs": None,
+                        "open": True,
+                        "gapSessionId": gap_session_id,
+                        "schemaVersion": 1,
+                    },
+                    session=session,
+                )
             await db.timer_state.update_one(
                 state_query,
                 {
                     "$set": {
                         "foregroundId": None,
                         "gapId": gap_id,
+                        "gapSessionId": gap_id,
                         "revision": revision,
                         "updatedAt": now,
                     }
@@ -978,4 +1099,10 @@ async def internal_error(request: Request, exc: Exception):
     )
 
 
+from .analytics import create_analytics_router  # noqa: E402
+from .timer_routes import router as timer_router  # noqa: E402
+
+app.include_router(timer_router)
+app.include_router(create_analytics_router(current_user), prefix="/api/v1")
+app.include_router(create_import_router(current_user, csrf_user), prefix="/api/v1")
 app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True), name="frontend")

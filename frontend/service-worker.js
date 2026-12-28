@@ -1,4 +1,4 @@
-const CACHE = 'rotina-shell-v1';
+const CACHE = 'rotina-shell-v2';
 const SHELL = ['./', './index.html', './assets/main.css', './js/app.js', './js/pwa.js', './manifest.webmanifest', './assets/gatos-dia.png', './assets/gatos-noite.png', './assets/app-icon.svg'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())));

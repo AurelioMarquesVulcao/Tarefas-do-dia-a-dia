@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     mongodb_db: str = "rotina_da_casa"
     app_timezone: str = "America/Sao_Paulo"
     app_origin: str
+    tailnet_auto_login: bool = False
     session_secret: SecretStr = Field(min_length=32)
     session_days: int = Field(default=30, ge=1, le=90)
 

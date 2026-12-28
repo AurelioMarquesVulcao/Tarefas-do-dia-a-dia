@@ -36,6 +36,33 @@ class StartRequest(BaseModel):
 
 class TimerRevisionRequest(BaseModel):
     expectedRevision: int = Field(ge=0)
+    suspendForeground: bool = False
+    reason: str | None = Field(default=None, max_length=80)
+
+    @model_validator(mode="after")
+    def trim_reason(self):
+        if self.reason is not None:
+            self.reason = self.reason.strip() or None
+        return self
+
+
+class InterruptRequest(BaseModel):
+    taskId: str | None = None
+    customTitle: str | None = Field(default=None, min_length=1, max_length=80)
+    reason: str | None = Field(default=None, max_length=80)
+    expectedRevision: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_target_and_text(self):
+        if (self.taskId is None) == (self.customTitle is None):
+            raise ValueError("Informe exatamente taskId ou customTitle")
+        if self.customTitle is not None:
+            self.customTitle = self.customTitle.strip()
+            if not self.customTitle:
+                raise ValueError("O nome da atividade não pode ficar vazio")
+        if self.reason is not None:
+            self.reason = self.reason.strip() or None
+        return self
 
 
 class EffortRequest(BaseModel):

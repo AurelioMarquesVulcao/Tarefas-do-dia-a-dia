@@ -6,9 +6,9 @@ PWA em português para o checklist doméstico, cronômetros e análises.
 
 - O protótipo v2 está preservado na tag Git `prototipo-v2` e separado em `frontend/`; o catálogo tem 49 tarefas.
 - Há API FastAPI com health/readiness, sessões Argon2, origem/CSRF, catálogo/today e comandos transacionais de cronômetro.
-- A interface já usa a API para login, catálogo/checklist, iniciar, pausar, retomar, concluir e cancelar cronômetros. “Usar só neste dispositivo” continua disponível, sem sincronização.
-- Interrupções com encadeamento e retomada fora de ordem, cronômetro pausável de intervalo, análises, importação/exportação e sincronização completa do histórico legado ainda não estão implementados. Esta é uma primeira versão utilizável, mas ainda não cobre todo o aceite do guia.
-- O primeiro proprietário é criado sem cadastro público. A senha inicial desta instalação ficou fora do repositório, em arquivo restrito no host; entre e altere-a em **Mais → Conta e sincronização**.
+- A interface usa a API para catálogo/checklist e cronômetros; interrupções encadeadas, retomada fora de ordem, intervalo pausável, análises por dia/mês e importação/exportação v1 estão implementados.
+- A importação rejeita sessões legadas abertas ou ambíguas para revisão manual; não ativa automaticamente cronômetros do protótipo. O perfil do navegador antigo deve ser preservado até validar uma exportação e a prévia.
+- O primeiro proprietário é criado sem cadastro público. Nesta instalação, o pedido da proprietária ativou sessão automática do usuário `Aurelio` somente pela tailnet. Qualquer dispositivo autorizado na tailnet pode editar os dados; não há login por senha na interface.
 
 ## Configuração protegida
 
