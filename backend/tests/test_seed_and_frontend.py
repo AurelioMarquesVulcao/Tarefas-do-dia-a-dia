@@ -25,6 +25,16 @@ def test_frontend_assets_are_external_and_present():
     assert "url(gatos-noite.png)" in css
     assert (ROOT / "frontend/assets/gatos-dia.png").is_file()
     assert (ROOT / "frontend/assets/gatos-noite.png").is_file()
+    assert "taskScene(t)" in (ROOT / "frontend/js/app.js").read_text()
+    for name in (
+        "gatinhos.webp",
+        "banheiro.webp",
+        "cozinha.webp",
+        "sala.webp",
+        "lavanderia.webp",
+        "limpeza-geral.webp",
+    ):
+        assert (ROOT / "frontend/assets/task-scenes" / name).is_file()
 
 
 def test_origin_accepts_direct_tailnet_http_but_not_lan_http():
