@@ -21,8 +21,8 @@ def test_frontend_assets_are_external_and_present():
     css = (ROOT / "frontend/assets/main.css").read_text()
     assert '<script src="js/app.js" defer></script>' in html
     assert 'href="assets/main.css"' in html
-    assert "assets/gatos-dia.png" in css
-    assert "assets/gatos-noite.png" in css
+    assert "url(gatos-dia.png)" in css
+    assert "url(gatos-noite.png)" in css
     assert (ROOT / "frontend/assets/gatos-dia.png").is_file()
     assert (ROOT / "frontend/assets/gatos-noite.png").is_file()
 
