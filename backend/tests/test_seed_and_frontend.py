@@ -1,0 +1,24 @@
+import json
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_seed_has_expected_catalog():
+    tasks = json.loads((ROOT / "backend/seeds/tasks.v1.json").read_text())
+    assert len(tasks) == 49
+    assert len({task["legacyId"] for task in tasks}) == 49
+    assert sum(task["frequency"] == "daily" for task in tasks) == 41
+    assert sum(task["frequency"] == "weekly" for task in tasks) == 8
+
+
+def test_frontend_assets_are_external_and_present():
+    html = (ROOT / "frontend/index.html").read_text()
+    css = (ROOT / "frontend/assets/main.css").read_text()
+    assert '<script src="js/app.js" defer></script>' in html
+    assert 'href="assets/main.css"' in html
+    assert "assets/gatos-dia.png" in css
+    assert "assets/gatos-noite.png" in css
+    assert (ROOT / "frontend/assets/gatos-dia.png").is_file()
+    assert (ROOT / "frontend/assets/gatos-noite.png").is_file()

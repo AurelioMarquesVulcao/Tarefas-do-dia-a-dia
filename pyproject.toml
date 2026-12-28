@@ -1,0 +1,29 @@
+[project]
+name = "rotina-da-casa"
+version = "0.1.0"
+description = "Rotina doméstica compartilhada com histórico e cronômetros"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.34,<1",
+  "pydantic-settings>=2.7,<3",
+  "pymongo>=4.13,<5",
+  "dnspython>=2.7,<3",
+  "pwdlib[argon2]>=0.2,<1",
+  "itsdangerous>=2.2,<3",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10", "pytest-asyncio>=0.25,<2", "httpx>=0.28,<1", "ruff>=0.9,<1"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+addopts = "-ra --strict-markers"
+markers = ["unit: sem I/O real", "integration: I/O externo isolado", "slow: duração acima de 5 segundos"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
